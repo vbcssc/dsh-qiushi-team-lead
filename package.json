@@ -1,0 +1,46 @@
+{
+  "name": "dsh-qiushi-team-lead",
+  "version": "0.1.0",
+  "private": true,
+  "description": "求是 Team Lead 模式 — 求是方法论之上再加一份 team-lead 纪律：自己的活是整合、派活前先定分片与验收、简报四件套、被派出去的人拿到的是 team-member 纪律而不是 Lead 纪律。不改动 Harness 源码。",
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./discipline": "./src/discipline.js",
+    "./role": "./src/role.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "files": [
+    "src",
+    "text",
+    "cordis.patch.yml",
+    "INSTALL.md",
+    "README.md"
+  ],
+  "scripts": {
+    "preset": "node scripts/make-preset.mjs",
+    "check": "node scripts/check-patch.mjs",
+    "verify": "node scripts/verify-mount.mjs",
+    "unit": "node scripts/census.mjs && node scripts/unit-discipline.mjs && node scripts/unit-role.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-system-prompt": ">=0.2.2-rc.1 <0.3.0-0",
+    "dsh-agent-team-tools": "*",
+    "dsh-qiushi-team": "*",
+    "dsh-qiushi-team-member": "*",
+    "dsh-zcode": "*",
+    "dsh-zcode-team": "*"
+  }
+}

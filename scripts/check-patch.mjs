@@ -1,0 +1,202 @@
+#!/usr/bin/env node
+/**
+ * check-patch.mjs — static checks on the generated patch and on the text it ships.
+ *
+ * The inherited composition checks (the delegation gates, the dropped return-guidance
+ * row, the persona's replaced delegation body) run through `dsh-qiushi-team`'s own gate;
+ * what this file adds is everything specific to the two prompt rows and the delegation
+ * rows this bundle re-enables.
+ *
+ * Checked, in order of how badly each one fails:
+ *
+ *   1. this bundle's preset identity is stamped and no inherited identity survives;
+ *   2. the three own rows are mounted exactly once each, inside this preset, under modules
+ *      this package's exports map publishes;
+ *   3. the delegation rows run with `agentPreset: qiushi-team-member`, the fork row stays
+ *      disabled, and the control row stays disabled (it would double-register the Team
+ *      tools);
+ *   4. BOTH prompt sections agree with the member bundle's — same name, same order. A drift
+ *      here is the worst failure this bundle has: the Lead's discipline and the member's
+ *      would both render, and a teammate would be told to lead and to follow;
+ *   5. the discipline prose carries every rule the description promises, and stays inside
+ *      a size budget;
+ *   6. the member preset this bundle delegates to exists as a sibling bundle and is
+ *      self-sufficient (declares the Team tools, `send_message` above all);
+ *   7. regenerating reproduces the file byte for byte.
+ */
+
+import { readFileSync } from 'node:fs'
+
+import {
+  DISCIPLINE_FILE,
+  DISCIPLINE_MODULE,
+  DISCIPLINE_ROW_ID,
+  ENABLED_SUBAGENT_ROWS,
+  MEMBER_PRESET_ID,
+  METHODOLOGY_FILE,
+  METHODOLOGY_MODULE,
+  METHODOLOGY_ROW_ID,
+  METHODOLOGY_SOURCE,
+  PRESET,
+  PRESET_PATH,
+  ROLE_MODULE,
+  ROLE_ROW_ID,
+  render,
+} from './make-preset.mjs'
+import { DISABLED_ROWS, PRESET as TEAM_PRESET, composePersona } from '../../dsh-zcode-team/scripts/make-preset.mjs'
+import {
+  SECTION_NAME,
+  SECTION_ORDER,
+} from '../src/discipline.js'
+import * as Role from '../src/role.js'
+import { standardPlugins, standardSource } from '../../dsh-zcode/scripts/make-preset.mjs'
+import { delegationRows as layerDelegationRows, topRows as layerTopRows } from '../../dsh-zcode/scripts/layers.mjs'
+
+const patch = readFileSync(PRESET_PATH, 'utf8')
+const methodology = readFileSync(METHODOLOGY_FILE, 'utf8')
+const discipline = readFileSync(DISCIPLINE_FILE, 'utf8')
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+const memberPkg = JSON.parse(readFileSync(new URL('../../dsh-qiushi-team-member/package.json', import.meta.url), 'utf8'))
+const memberPatch = readFileSync(new URL('../../dsh-qiushi-team-member/cordis.patch.yml', import.meta.url), 'utf8')
+const checks = []
+
+/**
+ * Record one check.
+ * @param label what was asserted
+ * @param ok whether it held
+ */
+function check(label, ok) {
+  checks.push(ok)
+  process.stdout.write((ok ? 'PASS ' : 'FAIL ') + label + '\n')
+}
+
+// 1. Identity.
+check('the preset row is ' + PRESET.rowId, patch.includes('    - id: ' + PRESET.rowId + '\n'))
+check('the preset id is ' + PRESET.id, patch.includes('        id: ' + PRESET.id + '\n'))
+check('the preset order is ' + PRESET.order, patch.includes('        order: ' + PRESET.order + '\n'))
+check('the preset name is restated', patch.includes("        name: '" + PRESET.name + "'\n"))
+check('the preset description is restated', patch.includes("        description: '" + PRESET.description + "'\n"))
+check('no inherited preset identity survives',
+  !patch.includes('    - id: ' + TEAM_PRESET.rowId + '\n')
+  && !patch.includes('        id: ' + TEAM_PRESET.id + '\n'))
+check('the order does not collide with the parent preset', PRESET.order !== TEAM_PRESET.order)
+check('the preset id matches the one the role row gates on', Role.LEAD_PRESET_ID === PRESET.id)
+
+// 2. The three rows this bundle adds.
+const installed = patch.indexOf('    - id: ' + PRESET.rowId + '\n')
+for (const [rowId, moduleName] of [
+  [METHODOLOGY_ROW_ID, METHODOLOGY_MODULE],
+  [DISCIPLINE_ROW_ID, DISCIPLINE_MODULE],
+  [ROLE_ROW_ID, ROLE_MODULE],
+]) {
+  const rows = patch.match(new RegExp('^ {10}- id: ' + rowId + '$', 'gm')) ?? []
+  check('the ' + rowId + ' row is mounted exactly once', rows.length === 1)
+  check('the ' + rowId + ' row names ' + moduleName,
+    patch.includes('          - id: ' + rowId + '\n' + "            name: '" + moduleName + "'\n"))
+  // Searched from the preset row onward: module names also appear in the header comment
+  // above it, and an unchecked indexOf would find those and pass for the wrong reason.
+  check('the ' + rowId + ' row sits inside the preset that declares it',
+    installed !== -1 && patch.indexOf(moduleName, installed) !== -1)
+}
+check('package.json exports the discipline module the row names',
+  pkg.exports?.['./discipline'] === './src/discipline.js')
+check('package.json exports the role module the row names',
+  pkg.exports?.['./role'] === './src/role.js')
+check('package.json declares the patch as this bundle', pkg.dsh?.bundle?.patch === './cordis.patch.yml')
+
+// 3. The delegation rows this bundle re-enables.
+for (const id of ENABLED_SUBAGENT_ROWS) {
+  const row = patch.match(new RegExp(
+    `^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}config:\\n {18}agentPreset: ${MEMBER_PRESET_ID}\\n`,
+    'm',
+  ))
+  check('"' + id + '" runs with agentPreset ' + MEMBER_PRESET_ID, row !== null)
+  const gated = patch.match(new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n`, 'm'))
+  check('"' + id + '" is no longer gated', gated === null)
+}
+for (const id of ['tool-subagent-control', 'tool-subagent-fork']) {
+  const gated = patch.match(new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n`, 'm'))
+  check('"' + id + '" stays gated', gated !== null)
+}
+check('the fork row carries no agentPreset (its provider rejects one)',
+  !/^ {14}- id: tool-subagent-fork\n(?: {16,}[^\n]*\n)*? {18}agentPreset:/m.test(patch))
+
+// 4. The two sides of the shadowing contract.
+check('the section name is namespaced', SECTION_NAME.startsWith('qiushi:'))
+check('the section renders after the methodology frame', SECTION_ORDER > -400)
+check('the section renders before the persona', SECTION_ORDER < 0)
+check('the role row registers the same section name it shadows', Role.SECTION_NAME === SECTION_NAME)
+check('the role row registers at the same order it shadows', Role.SECTION_ORDER === SECTION_ORDER)
+check('the role row carries the member bundle\'s discipline text',
+  Role.MEMBER_DISCIPLINE === readFileSync(
+    new URL('../../dsh-qiushi-team-member/text/member-discipline.md', import.meta.url), 'utf8',
+  ).trim())
+
+// 5. The text itself.
+const required = [
+  ['the lead-vs-produce rule', /Your hands are for integration, not for production/],
+  ['reading the artifact', /You must still read the artifact before you report it/],
+  ['the never-delegate list', /Never delegate these/],
+  ['spawn for independent scopes', /Spawn for independent scopes/],
+  ['the named split before the first spawn', /Before the first spawn, name the split/],
+  ['no spawn for one indivisible step', /Do not spawn when the work is one indivisible step/],
+  ['the whole specification', /is the entire\s+specification/],
+  ['the four brief parts', /Four parts, none of them optional/],
+  ['the write scope', /State the write scope in the brief and on the shared task/],
+  ['reporting cadence', /report the moment you find something that\s+changes what the Lead should do next/],
+  ['what a message must contain', /What a message must contain/],
+  ['the sideways path', /A member may go sideways/],
+  ['waiting on a member', /Wait on the member you need/],
+  ['the Lead waits before the final answer', /The Lead waits before giving the final answer/],
+  ['reading the artifact again at integration', /Read the actual artifact, not the member's account/],
+  ['leading with the outcome', /Lead with the outcome/],
+  ['no claim passed off as observed', /Never present a member's claim as an observed result/],
+]
+for (const [label, pattern] of required) check('the text carries ' + label, pattern.test(discipline))
+check('the text stays inside its size budget (<= 12 KB)', Buffer.byteLength(discipline) <= 12288)
+check('the text is not empty', discipline.trim().length > 3000)
+check('the text names no PTC-specific call surface', !/run_code|await tools\./.test(discipline))
+
+// 6. The prose it ships and the preset it delegates to.
+check('text/methodology.md is byte-identical to the authored copy',
+  methodology === readFileSync(METHODOLOGY_SOURCE, 'utf8'))
+check('the member preset is a sibling bundle', memberPkg.name === 'dsh-qiushi-team-member')
+check('the member preset is the one the delegation rows name',
+  memberPatch.includes('        id: ' + MEMBER_PRESET_ID + '\n'))
+check('the member bundle exports its discipline module',
+  memberPkg.exports?.['./discipline'] === './src/discipline.js')
+// Self-sufficiency: the child preset replaces the parent composition, so every tool a
+// member needs must be in the member patch itself.
+const TEAM_TOOLS = ['spawn_teammate', 'send_message', 'list_agents', 'wait_agent', 'interrupt_agent']
+for (const tool of TEAM_TOOLS) {
+  check('the member bundle still provides ' + tool,
+    memberPatch.includes("name: 'dsh-agent-team-tools'") || memberPatch.includes(tool))
+}
+check('the member bundle mounts the Team tool row', memberPatch.includes("name: 'dsh-agent-team-tools'"))
+
+// 7. The inherited composition.
+check('the Team tool row is still mounted',
+  patch.split('\n').filter(line => line === '          - id: agent-team-tools').length === 1)
+for (const id of DISABLED_ROWS.filter(candidate => !ENABLED_SUBAGENT_ROWS.includes(candidate))) {
+  const row = patch.match(new RegExp('^ {14}- id: ' + id + '\\n {16}name: [^\\n]*\\n {16}disabled: true\\n', 'm'))
+  check('"' + id + '" is still gated as a member of its row', row !== null)
+}
+check('the persona still carries the Team delegation body', composePersona().includes('hand it to the Agent Team'))
+
+// 8. Idempotence.
+const { repo, file } = standardSource()
+const sourceText = readFileSync(file, 'utf8')
+const args = {
+  plugins: standardPlugins(sourceText),
+  persona: composePersona(),
+  delegationRows: layerDelegationRows(),
+  topRows: layerTopRows(),
+  sourceText,
+  sourceFile: file,
+  repo,
+}
+check('regenerating reproduces the file byte for byte', render(args) === patch)
+
+const failed = checks.filter(ok => !ok).length
+process.stdout.write('\n' + (checks.length - failed) + ' passed, ' + failed + ' failed\n')
+if (failed > 0) process.exitCode = 1
