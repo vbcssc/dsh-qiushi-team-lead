@@ -10,20 +10,34 @@
 |---|---|---|
 | 求是方法论（order -400） | 有 | 有（同一份正文） |
 | Lead 纪律（order -395） | 无 | **新增** `qiushi:team-role` |
-| 普通子代理（`subagent` 等五行） | 全关闭 | **三条开启**，且带 `agentPreset: qiushi-team-member` |
+| 普通子代理（`subagent` 等五行） | 全关闭 | 全关闭（**唯一的委派通道是团队工具行**） |
 | `spawn_teammate` 队友的纪律 | 继承 Lead 的 | **换成成员纪律**（`qiushi-team-role` 行） |
 | 预设 id / order | `qiushi-team` / 7 | `qiushi-team-lead` / 8 |
 
-配套的成员预设是 [dsh-qiushi-team-member](../dsh-qiushi-team-member)，**必须先装它**，否则三条委派行指向一个不存在的预设，委派时会失败。
+配套的成员预设是 [dsh-qiushi-team-member](../dsh-qiushi-team-member)，本包从它读纪律正文，
+两边段落名必须逐字一致。
 
-## 两条通往成员纪律的路
+## 委派只有一条通道
 
-**1. 普通子代理 —— 真的换预设。**
-`tool-subagent`、`tool-subagent-zcode-explore`、`tool-subagent-zcode-general` 三条行带上
-`agentPreset: qiushi-team-member`，子代理直接挂载成员预设，`agentPresets.composedPreset(child.ctx)`
-真的等于 `qiushi-team-member`。
+Lead 只用团队工具行派活：`spawn_teammate` + `team_task_*`。五行子代理工具**全部关闭**，与父包
+`dsh-qiushi-team` 一致。
 
-**2. `spawn_teammate` 队友 —— 换纪律文本，不换预设。**
+关掉它们不是顺手，是刻意的：三条子代理行（`subagent`、`subagent_explore`、`subagent_general`）
+若都指向同一个成员预设，它们就不是三种能力，而是同一个能力起了三个名字，模型在选择时没有任何依据。
+**把「派个队友」和「派个子代理」都摆在模型面前，是在让它做关于 harness 的决定，而不是关于工作的决定。**
+少而明确的通道才是重点。
+
+另外两行即使只想开也开不了：`tool-subagent-control` 会自己注册 `send_message` /
+`interrupt_agent` / `list_agents`，而团队工具行已经提供了这三个名字，两边同时开就是重复注册；
+`tool-subagent-fork` 的后端声明 `capabilities.agentPreset: false` 且 `inheritsParentContext: true`，
+`dsh-subagent` 的 `assertCapabilities()` 对「带 `agentPreset` 却继承父上下文」的请求直接抛
+`UNSUPPORTED_CAPABILITY`，开它只会得到一个每次调用都失败的 `subagent_fork`。
+
+代价要讲清楚：`qiushi-team-member` 因此只能通过遮蔽路径被用上，不再能作为独立子预设挂载。
+队友拿到的成员纪律照旧成立，不存在的是「派一个真正跑该预设的工人」这条路。
+
+## 队友怎么拿到成员纪律
+
 Team 名册不转发预设（`SpawnTeammateRequest` 没有该字段，`spawnAdmitted` 调 `startActivation`
 时只传 `prompt` 和 `parent`），所以队友必然继承 Lead 这份组合。`qiushi-team-role` 行于是在队友
 **自己的 scope** 上注册同名段落 `qiushi:team-role`，把继承来的 Lead 纪律遮蔽掉。
@@ -57,12 +71,6 @@ Team 名册不转发预设（`SpawnTeammateRequest` 没有该字段，`spawnAdmi
 - **只管本预设的 Team。** 判定要求 `composedPreset(membership.root.ctx) === 'qiushi-team-lead'`，
   别的 Lead 预设开的 Team 不受影响。
 
-## `tool-subagent-fork` 为什么仍然关闭
-
-fork 后端声明 `capabilities.agentPreset: false` 且 `inheritsParentContext: true`，
-`dsh-subagent` 的 `assertCapabilities()` 对「带 `agentPreset` 却继承父上下文」的请求直接抛
-`UNSUPPORTED_CAPABILITY`。开了它只会得到一个每次调用都失败的 `subagent_fork`。
-
 ## Lead 纪律讲了什么
 
 写在 [`text/lead-discipline.md`](text/lead-discipline.md)：自己的活是整合而非生产 · 派活前先定分片与
@@ -75,7 +83,7 @@ fork 后端声明 `capabilities.agentPreset: false` 且 `inheritsParentContext: 
 
 ```sh
 npm run preset   # 重新生成 cordis.patch.yml（唯一写入者）
-npm run check    # 静态断言：身份、三行挂载、委派行、两侧段落一致、正文规则、幂等
+npm run check    # 静态断言：身份、三行挂载、五行仍全关且无 agentPreset、两侧段落一致、正文规则、幂等
 npm run unit     # 真机挂载：段落位置、非同源 scope 不泄漏、遮蔽真实发生、重复 announce 不炸
 ```
 
@@ -87,6 +95,7 @@ npm run unit     # 真机挂载：段落位置、非同源 scope 不泄漏、遮
 
 1. 队友的 `agentPreset` 仍是 Lead 的（见上）。要做到真正换预设，只能给
    `SpawnTeammateRequest` 加一个可选 `agentPreset` 并由 `spawnAdmitted` 转发——那是改 dsh 源码。
+   这也意味着本包**没有**任何路径能让子代理真正跑 `qiushi-team-member` 组合。
 2. 队友的纪律是**文本替换**，不是独立组合：如果将来有人按 `header.agentPreset` 给队友加载别的插件行，
    那些行仍会按 Lead 的身份生效。
 3. 装进 profile 后需要在模式选择器里手动选本预设；它不改 profile 的默认预设。

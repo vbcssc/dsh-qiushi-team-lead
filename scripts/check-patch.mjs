@@ -31,7 +31,7 @@ import {
   DISCIPLINE_FILE,
   DISCIPLINE_MODULE,
   DISCIPLINE_ROW_ID,
-  ENABLED_SUBAGENT_ROWS,
+  GATED_SUBAGENT_ROWS,
   MEMBER_PRESET_ID,
   METHODOLOGY_FILE,
   METHODOLOGY_MODULE,
@@ -104,22 +104,25 @@ check('package.json exports the role module the row names',
   pkg.exports?.['./role'] === './src/role.js')
 check('package.json declares the patch as this bundle', pkg.dsh?.bundle?.patch === './cordis.patch.yml')
 
-// 3. The delegation rows this bundle re-enables.
-for (const id of ENABLED_SUBAGENT_ROWS) {
-  const row = patch.match(new RegExp(
-    `^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}config:\\n {18}agentPreset: ${MEMBER_PRESET_ID}\\n`,
-    'm',
-  ))
-  check('"' + id + '" runs with agentPreset ' + MEMBER_PRESET_ID, row !== null)
+// 3. The delegation surface: the Team tool row alone.
+//
+// All five subagent rows must stay gated. This is the bundle's central promise about the
+// model-facing tool surface, so each row is asserted by id rather than by counting gates,
+// and no row may carry an `agentPreset` — a gated row that names a preset would be a
+// contradiction a reader could not see from the gate alone.
+for (const id of GATED_SUBAGENT_ROWS) {
   const gated = patch.match(new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n`, 'm'))
-  check('"' + id + '" is no longer gated', gated === null)
+  check('"' + id + '" is gated', gated !== null)
+  const preset = patch.match(new RegExp(`^ {14}- id: ${id}\\n(?: {16,}[^\\n]*\\n)*? {18}agentPreset:`, 'm'))
+  check('"' + id + '" carries no agentPreset', preset === null)
 }
-for (const id of ['tool-subagent-control', 'tool-subagent-fork']) {
-  const gated = patch.match(new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n`, 'm'))
-  check('"' + id + '" stays gated', gated !== null)
-}
-check('the fork row carries no agentPreset (its provider rejects one)',
-  !/^ {14}- id: tool-subagent-fork\n(?: {16,}[^\n]*\n)*? {18}agentPreset:/m.test(patch))
+check('the five row ids cover every subagent row the parent gates',
+  GATED_SUBAGENT_ROWS.length === new Set(GATED_SUBAGENT_ROWS).size
+  && DISABLED_ROWS.every(id => GATED_SUBAGENT_ROWS.includes(id)))
+check('no delegation tool joins the tool set by another name',
+  !/^ {14}- id: tool-subagent\b/m.test(patch.replace(/^ {14}- id: tool-subagent(-[a-z-]+)?\n/mg, '')))
+check('the Team tool row is what supplies the delegation tools',
+  patch.includes("name: 'dsh-agent-team-tools'\n"))
 
 // 4. The two sides of the shadowing contract.
 check('the section name is namespaced', SECTION_NAME.startsWith('qiushi:'))
@@ -177,10 +180,6 @@ check('the member bundle mounts the Team tool row', memberPatch.includes("name: 
 // 7. The inherited composition.
 check('the Team tool row is still mounted',
   patch.split('\n').filter(line => line === '          - id: agent-team-tools').length === 1)
-for (const id of DISABLED_ROWS.filter(candidate => !ENABLED_SUBAGENT_ROWS.includes(candidate))) {
-  const row = patch.match(new RegExp('^ {14}- id: ' + id + '\\n {16}name: [^\\n]*\\n {16}disabled: true\\n', 'm'))
-  check('"' + id + '" is still gated as a member of its row', row !== null)
-}
 check('the persona still carries the Team delegation body', composePersona().includes('hand it to the Agent Team'))
 
 // 8. Idempotence.

@@ -8,9 +8,8 @@
 # inverted (bash mounted on every platform, pwsh on none — see SHELL_GATE), the
 # tool-schedule is disabled (see DISABLED_TOOLS),
 # tool-plugin-manager is forced off against standard's conditional gate (see FORCED_OFF_ROWS),
-# the named subagent rows are inserted inside the delegation group and run with
-# `agentPreset: qiushi-team-member` instead of joining this preset, and this bundle's
-# own plugin rows are appended at the end.
+# the named subagent rows are inserted inside
+# the delegation group, and this bundle's own plugin rows are appended at the end.
 # The bundle-patch format offers no inheritance and no deep merge, so the whole list
 # must be restated here.
 #
@@ -22,21 +21,24 @@
 #
 # The methodology text is copied from dsh-qiushi-ptc-team by npm run preset.
 #
+# The Team tool row is the ONLY delegation channel: all five subagent rows stay
+# gated, as in the parent bundle. Three subagent tools running one preset are three
+# names for one capability, and the model has no basis for choosing among them.
+# `tool-subagent-control` additionally must stay off because it registers
+# `send_message` / `interrupt_agent` / `list_agents`, which the Team row already
+# provides; `tool-subagent-fork` must stay off because its provider declares
+# `agentPreset: false` and inherits parent context.
+#
 # `qiushi-team-role` gives a spawn_teammate teammate the MEMBER discipline: the roster
 # forwards no preset, so a teammate inherits this one, and the row shadows the
 # `qiushi:team-role` section in the teammate's own scope. Its section name is shared
 # verbatim with dsh-qiushi-team-member/discipline; a drift would render both
 # disciplines at once, so both bundles' checks assert the two sides agree.
 #
-# The tool-subagent, tool-subagent-zcode-explore, tool-subagent-zcode-general rows run with
-# `agentPreset: qiushi-team-member`, so a plain subagent mounts that preset outright.
-# A child preset replaces the parent composition rather than extending it, so the member
-# bundle declares its own full tool set — its check asserts the Team tools, the
-# `send_message` return channel above all, are still there.
-# `tool-subagent-fork` stays disabled: the fork provider declares `agentPreset: false`
-# and inherits parent context, so a preset request on it is rejected as
-# UNSUPPORTED_CAPABILITY rather than honoured.
-#
+# Each named subagent is a plain tool-subagent row with no `agentPreset`: DSH 0.2.1
+# removed `persona`/`toolFilter` and a child preset REPLACES the parent inheritance
+# rather than extending it, so a delegating child joins the parent preset and gets
+# its full tool set, its persona, and the `send_message` return channel.
 - insert:
     - id: preset-qiushi-team-lead
       name: '@deepseek-ai/dsh-agent-preset'
@@ -44,7 +46,7 @@
         id: qiushi-team-lead
         order: 8
         name: '求是 Team Lead 模式'
-        description: '求是方法论 + team-lead 纪律：自己的活是整合、派活前先定分片与验收、简报四件套、被派出去的人拿到的是 team-member 纪律。委派仍只有 spawn_teammate（另含带 member 预设的普通子代理行）。'
+        description: '求是方法论 + team-lead 纪律：自己的活是整合、派活前先定分片与验收、简报四件套、被派出去的人拿到的是 team-member 纪律。委派只有一条通道：spawn_teammate。'
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
@@ -271,8 +273,8 @@
                 disabled: true
               - id: tool-subagent
                 name: '@deepseek-ai/dsh-tool-subagent'
+                disabled: true
                 config:
-                  agentPreset: qiushi-team-member
                   provider: spawn
                   toolName: subagent
                   modelSelection: true
@@ -291,15 +293,15 @@
                 name: '@deepseek-ai/dsh-tool-workflow'
               - id: tool-subagent-zcode-explore
                 name: '@deepseek-ai/dsh-tool-subagent'
+                disabled: true
                 config:
-                  agentPreset: qiushi-team-member
                   provider: spawn
                   toolName: subagent_explore
                   maxDepth: 1
               - id: tool-subagent-zcode-general
                 name: '@deepseek-ai/dsh-tool-subagent'
+                disabled: true
                 config:
-                  agentPreset: qiushi-team-member
                   provider: spawn
                   toolName: subagent_general
                   maxDepth: 1

@@ -2,29 +2,35 @@
 /**
  * make-preset.mjs — the ONLY writer of this bundle's cordis.patch.yml.
  *
- * This bundle is `dsh-qiushi-team` with three changes:
+ * This bundle is `dsh-qiushi-team` with two changes:
  *
  * 1. A prompt row mounting `src/discipline.js` — the team-lead discipline at -395.
- * 2. The delegation rows that `dsh-zcode-team` switches off now run instead, each with
- *    `agentPreset: qiushi-team-member`, so a plain subagent mounts the MEMBER preset for
- *    real instead of inheriting this one.
- * 3. A `./role` row, which gives a `spawn_teammate` teammate the member discipline by
- *    shadowing the inherited Lead section — the roster forwards no preset, so that path
- *    cannot use change 2.
+ * 2. A `./role` row, which gives a `spawn_teammate` teammate the member discipline by
+ *    shadowing the inherited Lead section.
  *
- * ## Why the delegation rows can carry a preset now, when the parent documents the opposite
+ * ## Why the five delegation rows stay switched off
  *
- * `dsh-zcode/scripts/layers.mjs` explains that its rows carry no `agentPreset` because a
- * child preset REPLACES the parent inheritance instead of extending it, and an earlier
- * revision dropped the child's `send_message` return channel that way. That reasoning
- * still holds; what changed is that a member preset now EXISTS and declares its own full
- * tool set. `scripts/check-patch.mjs` asserts the member bundle keeps the Team tools, so
- * the return channel cannot be lost again without a gate failing.
+ * The Team tool row is the ONE delegation channel here, exactly as in the parent bundle.
+ * Three separate subagent tools — `subagent`, `subagent_explore`, `subagent_general` — all
+ * running the same member preset are not three capabilities, they are three names for one,
+ * and the model has no basis for choosing among them. Fewer, unambiguous channels is the
+ * point: a Lead that must decide between "spawn a teammate" and "spawn a subagent" is
+ * deciding about the harness instead of about the work.
  *
- * `tool-subagent-fork` stays disabled: the fork provider declares
- * `agentPreset: false` and `inheritsParentContext: true`, and `dsh-subagent` rejects a
- * request that sets `agentPreset` on such a provider with `UNSUPPORTED_CAPABILITY`. Enabling
- * it would produce a tool that throws on every call.
+ * `tool-subagent-control` must stay off regardless: it registers `send_message` /
+ * `interrupt_agent` / `list_agents`, which the Team row already provides, so enabling both
+ * would double-register those names.
+ *
+ * `tool-subagent-fork` must stay off for a second reason: the fork provider declares
+ * `agentPreset: false` and `inheritsParentContext: true`, so a preset request on it is
+ * rejected with `UNSUPPORTED_CAPABILITY` rather than honoured.
+ *
+ * ## What this costs
+ *
+ * `qiushi-team-member` is then reachable only through the `qiushi-team-role` shadowing
+ * path, not by mounting as an independent child preset. A teammate still gets the member
+ * discipline; what no longer exists is a way to spawn a worker that runs that preset for
+ * real. That is the deliberate trade: one channel, one discipline swap.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -55,7 +61,7 @@ export const PRESET = {
   // One past the Team preset, so the picker lists this mode after its parent.
   order: TEAM_PRESET.order + 2,
   name: '求是 Team Lead 模式',
-  description: '求是方法论 + team-lead 纪律：自己的活是整合、派活前先定分片与验收、简报四件套、被派出去的人拿到的是 team-member 纪律。委派仍只有 spawn_teammate（另含带 member 预设的普通子代理行）。',
+  description: '求是方法论 + team-lead 纪律：自己的活是整合、派活前先定分片与验收、简报四件套、被派出去的人拿到的是 team-member 纪律。委派只有一条通道：spawn_teammate。',
 }
 
 /** Row ids of the two prompt rows this bundle mounts. */
@@ -66,18 +72,22 @@ export const DISCIPLINE_ROW_ID = 'qiushi-lead-discipline'
 export const ROLE_MODULE = 'dsh-qiushi-team-lead/role'
 export const ROLE_ROW_ID = 'qiushi-team-role'
 
-/** The preset a delegated subagent runs. */
+/** The preset a delegated worker runs; still the id the role row swaps text for. */
 export const MEMBER_PRESET_ID = 'qiushi-team-member'
 
 /**
- * Delegation rows this bundle enables, each re-pointed at the member preset.
+ * Delegation rows this bundle requires to stay GATED.
  *
- * `tool-subagent-control` is not here: it registers `send_message` / `interrupt_agent`
- * itself, and the Team row already provides those, so enabling it would double-register
- * them. `tool-subagent-fork` is not here either — see the module JSDoc.
+ * Named explicitly rather than inherited from the parent's list so the intent is visible
+ * here: this bundle delegates through the Team tool row alone, and a future change that
+ * re-enables any of these would be a decision about the model-facing tool surface, not a
+ * detail. `scripts/check-patch.mjs` asserts every one of them still carries
+ * `disabled: true`, and that none gained an `agentPreset`.
  */
-export const ENABLED_SUBAGENT_ROWS = [
+export const GATED_SUBAGENT_ROWS = [
+  'tool-subagent-control',
   'tool-subagent',
+  'tool-subagent-fork',
   'tool-subagent-zcode-explore',
   'tool-subagent-zcode-general',
 ]
@@ -125,53 +135,6 @@ export function renamePreset(text) {
     out = out.replace(from, to)
   }
   return out
-}
-
-/**
- * Turn the gated delegation rows back on, carrying the member preset.
- *
- * Each row is located by its `id:`/`name:` pair at indent 14. The `disabled: true` line is
- * removed and `agentPreset` is added to the row's `config:` block, which the row already
- * has (every one of these rows carries at least `provider`). The fold-back proves nothing
- * outside those rows changed.
- * @param text - the rendered patch, already re-stamped.
- * @returns the patch with those rows enabled.
- * @throws when a row is missing, ambiguous, ungated, or has no `config:` block.
- */
-export function enableSubagentRows(text) {
-  let patched = text
-  const edited = []
-  for (const id of ENABLED_SUBAGENT_ROWS) {
-    // The whole row: its gated `id:`/`name:`/`disabled:` head plus the `config:` block
-    // that follows. Matching only the head would leave `config:` outside the slice handed
-    // to the rewrite, which is how the first version of this function failed.
-    const pattern = new RegExp(
-      `^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n {16}config:\\n(?: {18}[^\\n]*\\n)+`,
-      'gm',
-    )
-    const matches = patched.match(pattern)
-    if (matches === null) {
-      throw new Error(`delegation row \`${id}\` is not present at indent 14 in its gated id/name/config form`)
-    }
-    if (matches.length !== 1) {
-      throw new Error(`delegation row \`${id}\` appears ${matches.length} times; expected one`)
-    }
-    const [row] = matches
-    // `agentPreset` joins the existing config block rather than replacing it, because
-    // `provider`/`toolName`/`maxDepth` are what make the row this tool.
-    const next = row
-      .replace(/ {16}disabled: true\n/, '')
-      .replace(/^( {16}config:\n)/m, `$1${' '.repeat(18)}agentPreset: ${MEMBER_PRESET_ID}\n`)
-    if (!next.includes(`agentPreset: ${MEMBER_PRESET_ID}`)) {
-      throw new Error(`delegation row \`${id}\`: dropping the gate did not expose a config block to carry agentPreset`)
-    }
-    patched = patched.replace(row, next)
-    edited.push({ row, next })
-  }
-  let folded = patched
-  for (const { row, next } of edited) folded = folded.replace(next, row)
-  if (folded !== text) throw new Error('delegation-row edits touched bytes outside the edited rows')
-  return patched
 }
 
 /**
@@ -227,58 +190,26 @@ export function annotateHeader(text) {
     '#',
     '# The methodology text is copied from dsh-qiushi-ptc-team by npm run preset.',
     '#',
+    '# The Team tool row is the ONLY delegation channel: all five subagent rows stay',
+    '# gated, as in the parent bundle. Three subagent tools running one preset are three',
+    '# names for one capability, and the model has no basis for choosing among them.',
+    '# `tool-subagent-control` additionally must stay off because it registers',
+    '# `send_message` / `interrupt_agent` / `list_agents`, which the Team row already',
+    '# provides; `tool-subagent-fork` must stay off because its provider declares',
+    '# `agentPreset: false` and inherits parent context.',
+    '#',
     '# `qiushi-team-role` gives a spawn_teammate teammate the MEMBER discipline: the roster',
     '# forwards no preset, so a teammate inherits this one, and the row shadows the',
     "# `qiushi:team-role` section in the teammate's own scope. Its section name is shared",
     '# verbatim with dsh-qiushi-team-member/discipline; a drift would render both',
     "# disciplines at once, so both bundles' checks assert the two sides agree.",
-    '#',
-    `# The ${ENABLED_SUBAGENT_ROWS.join(', ')} rows run with`,
-    `# \`agentPreset: ${MEMBER_PRESET_ID}\`, so a plain subagent mounts that preset outright.`,
-    '# A child preset replaces the parent composition rather than extending it, so the member',
-    '# bundle declares its own full tool set — its check asserts the Team tools, the',
-    '# `send_message` return channel above all, are still there.',
-    '# `tool-subagent-fork` stays disabled: the fork provider declares `agentPreset: false`',
-    '# and inherits parent context, so a preset request on it is rejected as',
-    '# UNSUPPORTED_CAPABILITY rather than honoured.',
   ].join('\n')
-  const withNote = text.replace(anchor, anchor + note + '\n')
-  if (withNote === text) throw new Error('header annotation did not land')
-
-  // The inherited header says the named subagent rows are inserted and that each carries
-  // no `agentPreset`, so a delegating child joins this preset. Both statements are false
-  // of this bundle, and a reader would otherwise be told the opposite of what this file
-  // does. Replace each sentence in place rather than appending a contradiction after it.
-  const staleList = [
-    '# The child list is standard\'s list with these changes: the persona',
-    '# `prefix:` line carries the persona text, the two shell `disabled:` gates are',
-    '# inverted (bash mounted on every platform, pwsh on none — see SHELL_GATE), the',
-    '# tool-schedule is disabled (see DISABLED_TOOLS),',
-    '# tool-plugin-manager is forced off against standard\'s conditional gate (see FORCED_OFF_ROWS),',
-    '# the named subagent rows are inserted inside',
-    '# the delegation group, and this bundle\'s own plugin rows are appended at the end.',
-  ].join('\n')
-  const freshList = [
-    '# The child list is standard\'s list with these changes: the persona',
-    '# `prefix:` line carries the persona text, the two shell `disabled:` gates are',
-    '# inverted (bash mounted on every platform, pwsh on none — see SHELL_GATE), the',
-    '# tool-schedule is disabled (see DISABLED_TOOLS),',
-    '# tool-plugin-manager is forced off against standard\'s conditional gate (see FORCED_OFF_ROWS),',
-    '# the named subagent rows are inserted inside the delegation group and run with',
-    `# \`agentPreset: ${MEMBER_PRESET_ID}\` instead of joining this preset, and this bundle's`,
-    '# own plugin rows are appended at the end.',
-  ].join('\n')
-  if (!withNote.includes(staleList)) throw new Error('inherited child-list paragraph not found in render output')
-
-  const staleRows = [
-    '# Each named subagent is a plain tool-subagent row with no `agentPreset`: DSH 0.2.1',
-    '# removed `persona`/`toolFilter` and a child preset REPLACES the parent inheritance',
-    '# rather than extending it, so a delegating child joins the parent preset and gets',
-    '# its full tool set, its persona, and the `send_message` return channel.',
-  ].join('\n')
-  if (!withNote.includes(staleRows)) throw new Error('inherited subagent-row paragraph not found in render output')
-
-  return withNote.replace(staleList, freshList).replace(staleRows + '\n', '')
+  const patched = text.replace(anchor, anchor + note + '\n')
+  if (patched === text) throw new Error('header annotation did not land')
+  // The inherited header describes the gated rows and says a delegating child joins this
+  // preset. Both statements are TRUE of this bundle again, so they are left alone — the
+  // previous revision had to rewrite them because it enabled those rows.
+  return patched
 }
 
 /**
@@ -287,7 +218,7 @@ export function annotateHeader(text) {
  * @returns the complete patch file text.
  */
 export function render(args) {
-  return annotateHeader(appendOwnRows(enableSubagentRows(renamePreset(renderTeam(args)))))
+  return annotateHeader(appendOwnRows(renamePreset(renderTeam(args))))
 }
 
 const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(import.meta.filename)

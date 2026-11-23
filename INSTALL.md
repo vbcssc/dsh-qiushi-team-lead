@@ -2,7 +2,7 @@
 
 ## 顺序
 
-**先装成员包，再装 Lead 包。** Lead 的委派行指名 `qiushi-team-member`；该预设不存在时委派会失败。
+**先装成员包，再装 Lead 包。** Lead 包从成员包读纪律正文（`text/member-discipline.md`），两侧段落名必须逐字一致，成员包不在时 Lead 包加载即失败。
 
 ```sh
 # 1. 成员预设
