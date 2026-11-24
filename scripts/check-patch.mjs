@@ -31,6 +31,7 @@ import {
   DISCIPLINE_FILE,
   DISCIPLINE_MODULE,
   DISCIPLINE_ROW_ID,
+  DROPPED_SUBAGENT_ROWS,
   GATED_SUBAGENT_ROWS,
   MEMBER_PRESET_ID,
   METHODOLOGY_FILE,
@@ -106,19 +107,30 @@ check('package.json declares the patch as this bundle', pkg.dsh?.bundle?.patch =
 
 // 3. The delegation surface: the Team tool row alone.
 //
-// All five subagent rows must stay gated. This is the bundle's central promise about the
-// model-facing tool surface, so each row is asserted by id rather than by counting gates,
-// and no row may carry an `agentPreset` — a gated row that names a preset would be a
-// contradiction a reader could not see from the gate alone.
+// The remaining subagent rows must stay gated, and zcode's two named subagent rows must be
+// ABSENT rather than gated. This is the bundle's central promise about the model-facing
+// tool surface, so each id is asserted individually instead of counting gates, and no row
+// may carry an `agentPreset` — a gated row naming a preset would be a contradiction a
+// reader could not see from the gate alone.
 for (const id of GATED_SUBAGENT_ROWS) {
   const gated = patch.match(new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n`, 'm'))
   check('"' + id + '" is gated', gated !== null)
   const preset = patch.match(new RegExp(`^ {14}- id: ${id}\\n(?: {16,}[^\\n]*\\n)*? {18}agentPreset:`, 'm'))
   check('"' + id + '" carries no agentPreset', preset === null)
 }
-check('the five row ids cover every subagent row the parent gates',
+for (const id of DROPPED_SUBAGENT_ROWS) {
+  // Absence, not a gate: a gated row would still claim the tool exists and could be turned
+  // on, and would still carry a `tool-subagent` entry in the child list.
+  check('"' + id + '" is removed from the patch entirely',
+    !new RegExp(`^ {14}- id: ${id}$`, 'm').test(patch))
+}
+check('no zcode named-subagent row survives under another id',
+  !/toolName: subagent_(?:explore|general)\b/.test(patch))
+check('the gated and dropped ids together cover every row the parent gates',
   GATED_SUBAGENT_ROWS.length === new Set(GATED_SUBAGENT_ROWS).size
-  && DISABLED_ROWS.every(id => GATED_SUBAGENT_ROWS.includes(id)))
+  && DROPPED_SUBAGENT_ROWS.length === new Set(DROPPED_SUBAGENT_ROWS).size
+  && GATED_SUBAGENT_ROWS.length + DROPPED_SUBAGENT_ROWS.length === DISABLED_ROWS.length
+  && DISABLED_ROWS.every(id => GATED_SUBAGENT_ROWS.includes(id) || DROPPED_SUBAGENT_ROWS.includes(id)))
 check('no delegation tool joins the tool set by another name',
   !/^ {14}- id: tool-subagent\b/m.test(patch.replace(/^ {14}- id: tool-subagent(-[a-z-]+)?\n/mg, '')))
 check('the Team tool row is what supplies the delegation tools',

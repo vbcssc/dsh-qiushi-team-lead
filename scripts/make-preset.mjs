@@ -88,9 +88,78 @@ export const GATED_SUBAGENT_ROWS = [
   'tool-subagent-control',
   'tool-subagent',
   'tool-subagent-fork',
+]
+
+/**
+ * Delegation rows this bundle removes from the patch entirely.
+ *
+ * These are `dsh-zcode`'s two named subagents, inserted by its `delegationRows()` and
+ * gated by `dsh-zcode-team`. This bundle is not a zcode mode and has no use for them, so
+ * they are dropped rather than carried as dead gated rows: a gated row still tells a
+ * reader the tool exists and could be turned on, and it still costs a `tool-subagent`
+ * plugin entry in the child list.
+ *
+ * Removal happens AFTER `renderTeam`, not before: that renderer gates a fixed
+ * `DISABLED_ROWS` list and throws when a row it expects is absent, so dropping them from
+ * `delegationRows()` would fail the generator instead of shrinking the patch.
+ */
+export const DROPPED_SUBAGENT_ROWS = [
   'tool-subagent-zcode-explore',
   'tool-subagent-zcode-general',
 ]
+
+/**
+ * Remove {@link DROPPED_SUBAGENT_ROWS} from the rendered patch.
+ *
+ * Each row is removed as its whole `- id:`/`name:`/`disabled:`/`config:` block at indent
+ * 14. The fold-back re-inserts the removed blocks at their recorded offsets in descending
+ * order and requires the original text back byte for byte, so a regex that over- or
+ * under-matched cannot pass unnoticed.
+ * @param text - the rendered patch, already re-stamped.
+ * @returns the patch without those two rows.
+ * @throws when a row is missing, appears twice, or is not in the expected gated shape.
+ */
+export function dropSubagentRows(text) {
+  // Locate every block against the ORIGINAL text first: offsets recorded while removing
+  // one block no longer address the next one, which is what made the fold-back fail.
+  const blocks = []
+  for (const id of DROPPED_SUBAGENT_ROWS) {
+    // The whole block: the row head plus every indented line that follows it. Stopping at
+    // the `disabled:` line would leave `config:` behind as an orphan.
+    const pattern = new RegExp(
+      `^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n(?:(?: {16}| {18})[^\\n]*\\n)+`,
+      'gm',
+    )
+    const matches = [...text.matchAll(pattern)]
+    if (matches.length === 0) {
+      throw new Error(`delegation row \`${id}\` is not present in its gated id/name/config form`)
+    }
+    if (matches.length !== 1) {
+      throw new Error(`delegation row \`${id}\` appears ${matches.length} times; expected one`)
+    }
+    const [match] = matches
+    blocks.push({ id, start: match.index, block: match[0] })
+  }
+  // Descending order, so each removal leaves the earlier offsets valid.
+  blocks.sort((a, b) => b.start - a.start)
+  for (let index = 1; index < blocks.length; index += 1) {
+    if (blocks[index].start + blocks[index].block.length > blocks[index - 1].start) {
+      throw new Error(`removal blocks for \`${blocks[index].id}\` and \`${blocks[index - 1].id}\` overlap`)
+    }
+  }
+  let patched = text
+  for (const { start, block } of blocks) {
+    patched = patched.slice(0, start) + patched.slice(start + block.length)
+  }
+  // Fold back: re-inserting every removed block at its original offset must recover the
+  // input byte for byte, so an over- or under-matching regex cannot pass unnoticed.
+  let folded = patched
+  for (const { start, block } of [...blocks].sort((a, b) => a.start - b.start)) {
+    folded = folded.slice(0, start) + block + folded.slice(start)
+  }
+  if (folded !== text) throw new Error('subagent-row removal touched bytes outside the removed rows')
+  return patched
+}
 
 /** The row this bundle's prompt rows follow, so the additions cannot drift into another group. */
 const TEAM_TOOLS_ANCHOR = [
@@ -190,9 +259,11 @@ export function annotateHeader(text) {
     '#',
     '# The methodology text is copied from dsh-qiushi-ptc-team by npm run preset.',
     '#',
-    '# The Team tool row is the ONLY delegation channel: all five subagent rows stay',
-    '# gated, as in the parent bundle. Three subagent tools running one preset are three',
-    '# names for one capability, and the model has no basis for choosing among them.',
+    '# The Team tool row is the ONLY delegation channel: the three shipped subagent rows',
+    '# stay gated, and zcode\'s two named subagent rows are removed outright (see',
+    '# DROPPED_SUBAGENT_ROWS) because this bundle is not a zcode mode and has no use for',
+    '# them. Several subagent tools under one preset are one capability under several',
+    '# names, and the model has no basis for choosing among them.',
     '# `tool-subagent-control` additionally must stay off because it registers',
     '# `send_message` / `interrupt_agent` / `list_agents`, which the Team row already',
     '# provides; `tool-subagent-fork` must stay off because its provider declares',
@@ -218,7 +289,7 @@ export function annotateHeader(text) {
  * @returns the complete patch file text.
  */
 export function render(args) {
-  return annotateHeader(appendOwnRows(renamePreset(renderTeam(args))))
+  return annotateHeader(appendOwnRows(dropSubagentRows(renamePreset(renderTeam(args)))))
 }
 
 const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(import.meta.filename)

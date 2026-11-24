@@ -21,9 +21,11 @@
 #
 # The methodology text is copied from dsh-qiushi-ptc-team by npm run preset.
 #
-# The Team tool row is the ONLY delegation channel: all five subagent rows stay
-# gated, as in the parent bundle. Three subagent tools running one preset are three
-# names for one capability, and the model has no basis for choosing among them.
+# The Team tool row is the ONLY delegation channel: the three shipped subagent rows
+# stay gated, and zcode's two named subagent rows are removed outright (see
+# DROPPED_SUBAGENT_ROWS) because this bundle is not a zcode mode and has no use for
+# them. Several subagent tools under one preset are one capability under several
+# names, and the model has no basis for choosing among them.
 # `tool-subagent-control` additionally must stay off because it registers
 # `send_message` / `interrupt_agent` / `list_agents`, which the Team row already
 # provides; `tool-subagent-fork` must stay off because its provider declares
@@ -291,20 +293,6 @@
                   provider: spawn
               - id: tool-workflow
                 name: '@deepseek-ai/dsh-tool-workflow'
-              - id: tool-subagent-zcode-explore
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: true
-                config:
-                  provider: spawn
-                  toolName: subagent_explore
-                  maxDepth: 1
-              - id: tool-subagent-zcode-general
-                name: '@deepseek-ai/dsh-tool-subagent'
-                disabled: true
-                config:
-                  provider: spawn
-                  toolName: subagent_general
-                  maxDepth: 1
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo

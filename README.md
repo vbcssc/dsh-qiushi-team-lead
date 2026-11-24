@@ -10,7 +10,7 @@
 |---|---|---|
 | 求是方法论（order -400） | 有 | 有（同一份正文） |
 | Lead 纪律（order -395） | 无 | **新增** `qiushi:team-role` |
-| 普通子代理（`subagent` 等五行） | 全关闭 | 全关闭（**唯一的委派通道是团队工具行**） |
+| 子代理工具 | 五行全关闭 | **三行关闭 + 两行删除**（唯一的委派通道是团队工具行） |
 | `spawn_teammate` 队友的纪律 | 继承 Lead 的 | **换成成员纪律**（`qiushi-team-role` 行） |
 | 预设 id / order | `qiushi-team` / 7 | `qiushi-team-lead` / 8 |
 
@@ -19,15 +19,18 @@
 
 ## 委派只有一条通道
 
-Lead 只用团队工具行派活：`spawn_teammate` + `team_task_*`。五行子代理工具**全部关闭**，与父包
-`dsh-qiushi-team` 一致。
+Lead 只用团队工具行派活：`spawn_teammate` + `team_task_*`。
 
-关掉它们不是顺手，是刻意的：三条子代理行（`subagent`、`subagent_explore`、`subagent_general`）
-若都指向同一个成员预设，它们就不是三种能力，而是同一个能力起了三个名字，模型在选择时没有任何依据。
-**把「派个队友」和「派个子代理」都摆在模型面前，是在让它做关于 harness 的决定，而不是关于工作的决定。**
+**三行关闭**：`tool-subagent`、`tool-subagent-control`、`tool-subagent-fork`。
+**两行删除**：`tool-subagent-zcode-explore`、`tool-subagent-zcode-general`——它们是
+`dsh-zcode` 的两个具名子代理，本包不是 zcode 模式，留着只会让读者以为这些工具存在、可以打开，
+还白占两条 `tool-subagent` 插件项。
+
+关掉三行不是顺手，是刻意的：只要 `subagent` 还开着，模型面前就同时有「派个队友」和「派个子代理」
+两个入口，而它没有任何依据在两者之间选择——那是在让它做关于 harness 的决定，而不是关于工作的决定。
 少而明确的通道才是重点。
 
-另外两行即使只想开也开不了：`tool-subagent-control` 会自己注册 `send_message` /
+关掉的三行里有两行即使只想开也开不了：`tool-subagent-control` 会自己注册 `send_message` /
 `interrupt_agent` / `list_agents`，而团队工具行已经提供了这三个名字，两边同时开就是重复注册；
 `tool-subagent-fork` 的后端声明 `capabilities.agentPreset: false` 且 `inheritsParentContext: true`，
 `dsh-subagent` 的 `assertCapabilities()` 对「带 `agentPreset` 却继承父上下文」的请求直接抛
@@ -83,7 +86,7 @@ Team 名册不转发预设（`SpawnTeammateRequest` 没有该字段，`spawnAdmi
 
 ```sh
 npm run preset   # 重新生成 cordis.patch.yml（唯一写入者）
-npm run check    # 静态断言：身份、三行挂载、五行仍全关且无 agentPreset、两侧段落一致、正文规则、幂等
+npm run check    # 静态断言：身份、三行挂载、三行仍关且无 agentPreset、两行已删除、两侧段落一致、幂等
 npm run unit     # 真机挂载：段落位置、非同源 scope 不泄漏、遮蔽真实发生、重复 announce 不炸
 ```
 
