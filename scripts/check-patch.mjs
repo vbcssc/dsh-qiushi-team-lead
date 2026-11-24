@@ -32,6 +32,7 @@ import {
   DISCIPLINE_MODULE,
   DISCIPLINE_ROW_ID,
   DROPPED_SUBAGENT_ROWS,
+  GATED_ORCHESTRATION_ROWS,
   GATED_SUBAGENT_ROWS,
   MEMBER_PRESET_ID,
   METHODOLOGY_FILE,
@@ -133,6 +134,17 @@ check('the gated and dropped ids together cover every row the parent gates',
   && DISABLED_ROWS.every(id => GATED_SUBAGENT_ROWS.includes(id) || DROPPED_SUBAGENT_ROWS.includes(id)))
 check('no delegation tool joins the tool set by another name',
   !/^ {14}- id: tool-subagent\b/m.test(patch.replace(/^ {14}- id: tool-subagent(-[a-z-]+)?\n/mg, '')))
+// The orchestration rows are dsh's own standard preset, gated here so `spawn_teammate` is
+// the one delegation channel. Asserted by id because "no channel other than the Team row"
+// is the property this bundle is for, and a row silently re-enabled would break it.
+for (const id of GATED_ORCHESTRATION_ROWS) {
+  const gated = patch.match(new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n {16}disabled: true\\n`, 'm'))
+  check('"' + id + '" is gated', gated !== null)
+}
+check('the delegation group keeps exactly one live row beyond the Team tools',
+  // `agent-team-tools` is outside the group; inside it, every row must be gated.
+  (patch.match(/^ {14}- id: [^\n]+\n {16}name: [^\n]+\n(?! {16}disabled:)/gm) ?? [])
+    .every(entry => !/tool-subagent|workflow/.test(entry)))
 check('the Team tool row is what supplies the delegation tools',
   patch.includes("name: 'dsh-agent-team-tools'\n"))
 

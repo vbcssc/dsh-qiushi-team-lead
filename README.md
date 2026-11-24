@@ -10,7 +10,7 @@
 |---|---|---|
 | 求是方法论（order -400） | 有 | 有（同一份正文） |
 | Lead 纪律（order -395） | 无 | **新增** `qiushi:team-role` |
-| 子代理工具 | 五行全关闭 | **三行关闭 + 两行删除**（唯一的委派通道是团队工具行） |
+| 子代理与编排工具 | 五行全关闭 | **三关 + 两删 + 两关**（唯一的委派通道是团队工具行） |
 | `spawn_teammate` 队友的纪律 | 继承 Lead 的 | **换成成员纪律**（`qiushi-team-role` 行） |
 | 预设 id / order | `qiushi-team` / 7 | `qiushi-team-lead` / 8 |
 
@@ -21,20 +21,36 @@
 
 Lead 只用团队工具行派活：`spawn_teammate` + `team_task_*`。
 
-**三行关闭**：`tool-subagent`、`tool-subagent-control`、`tool-subagent-fork`。
+**五行关闭**：
+- 子代理：`tool-subagent`、`tool-subagent-control`、`tool-subagent-fork`
+- 编排：`workflow-ptc`、`tool-workflow`
+
 **两行删除**：`tool-subagent-zcode-explore`、`tool-subagent-zcode-general`——它们是
 `dsh-zcode` 的两个具名子代理，本包不是 zcode 模式，留着只会让读者以为这些工具存在、可以打开，
 还白占两条 `tool-subagent` 插件项。
 
-关掉三行不是顺手，是刻意的：只要 `subagent` 还开着，模型面前就同时有「派个队友」和「派个子代理」
+关掉它们不是顺手，是刻意的：只要 `subagent` 还开着，模型面前就同时有「派个队友」和「派个子代理」
 两个入口，而它没有任何依据在两者之间选择——那是在让它做关于 harness 的决定，而不是关于工作的决定。
 少而明确的通道才是重点。
 
-关掉的三行里有两行即使只想开也开不了：`tool-subagent-control` 会自己注册 `send_message` /
+关掉的行里有两行即使只想开也开不了：`tool-subagent-control` 会自己注册 `send_message` /
 `interrupt_agent` / `list_agents`，而团队工具行已经提供了这三个名字，两边同时开就是重复注册；
 `tool-subagent-fork` 的后端声明 `capabilities.agentPreset: false` 且 `inheritsParentContext: true`，
 `dsh-subagent` 的 `assertCapabilities()` 对「带 `agentPreset` 却继承父上下文」的请求直接抛
 `UNSUPPORTED_CAPABILITY`，开它只会得到一个每次调用都失败的 `subagent_fork`。
+
+### 为什么连 workflow 也关
+
+`workflow-ptc` 是引擎、`tool-workflow` 是给模型的那个工具：模型写一段 JS，在沙箱 Node 进程里跑，
+用 `agent()` 钩子批量派子代理，返回一个 JSON。它本身是 dsh 标准预设的一部分，能力也是真的。
+
+关掉的理由不是它没用，而是**它派出的 worker 纪律不一致**：`workflow-ptc` 调 `startActivation` 时
+不传 `agentPreset`（`workflow-ptc/src/host.ts`），worker 于是加入**调用者**的组合，拿到的是 Lead
+纪律而不是成员纪律；`delivery: 'caller'` 又意味着模型只看到脚本的最终 JSON，看不到 worker 说的话，
+worker 也不进团队名册、不能用 `send_message` 回来。
+
+两条派活通道、两套纪律，比一条通道更糟：模型会按成本而不是按「这活需要哪种纪律」去挑，
+而结果里没有任何东西说明它挑了哪条。所以这里只有 `spawn_teammate`。
 
 代价要讲清楚：`qiushi-team-member` 因此只能通过遮蔽路径被用上，不再能作为独立子预设挂载。
 队友拿到的成员纪律照旧成立，不存在的是「派一个真正跑该预设的工人」这条路。
@@ -86,7 +102,7 @@ Team 名册不转发预设（`SpawnTeammateRequest` 没有该字段，`spawnAdmi
 
 ```sh
 npm run preset   # 重新生成 cordis.patch.yml（唯一写入者）
-npm run check    # 静态断言：身份、三行挂载、三行仍关且无 agentPreset、两行已删除、两侧段落一致、幂等
+npm run check    # 静态断言：身份、三行挂载、五行仍关、两行已删除、组内无未关的委派行、两侧段落一致、幂等
 npm run unit     # 真机挂载：段落位置、非同源 scope 不泄漏、遮蔽真实发生、重复 announce 不炸
 ```
 

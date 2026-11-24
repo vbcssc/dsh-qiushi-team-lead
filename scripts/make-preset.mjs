@@ -109,6 +109,26 @@ export const DROPPED_SUBAGENT_ROWS = [
 ]
 
 /**
+ * Orchestration rows this bundle gates: the workflow engine and its model-facing tool.
+ *
+ * `spawn_teammate` is the one way work leaves this preset, and it is the only way that
+ * keeps the member discipline, the roster, and the `send_message` return channel intact.
+ * A workflow run's workers get none of those: the engine calls `startActivation` without
+ * an `agentPreset`, so each worker joins the CALLER's composition — the Lead discipline —
+ * and `delivery: 'caller'` means the model only ever sees the script's final JSON, never
+ * the workers' own messages.
+ *
+ * Two delegation channels with different discipline is worse than one channel: the model
+ * picks by cost rather than by which discipline the work needs, and nothing in the result
+ * says which happened. Gated rather than removed because both rows are dsh's own standard
+ * preset, and a reader should be able to see that the surface was closed on purpose.
+ */
+export const GATED_ORCHESTRATION_ROWS = [
+  'workflow-ptc',
+  'tool-workflow',
+]
+
+/**
  * Remove {@link DROPPED_SUBAGENT_ROWS} from the rendered patch.
  *
  * Each row is removed as its whole `- id:`/`name:`/`disabled:`/`config:` block at indent
@@ -158,6 +178,53 @@ export function dropSubagentRows(text) {
     folded = folded.slice(0, start) + block + folded.slice(start)
   }
   if (folded !== text) throw new Error('subagent-row removal touched bytes outside the removed rows')
+  return patched
+}
+
+/**
+ * Gate {@link GATED_ORCHESTRATION_ROWS} by inserting `disabled: true` under each row's
+ * `name:` line.
+ *
+ * The two rows differ in whether a `config:` block follows, and the gate goes directly
+ * after `name:` either way, so one pattern covers both. The fold-back removes exactly the
+ * inserted lines and requires the input back, so a gate cannot land outside its row.
+ * @param text - the rendered patch.
+ * @returns the patch with the orchestration rows gated.
+ * @throws when a row is missing, appears twice, or already carries a gate.
+ */
+export function gateOrchestrationRows(text) {
+  const inserts = []
+  for (const id of GATED_ORCHESTRATION_ROWS) {
+    const pattern = new RegExp(`^ {14}- id: ${id}\\n {16}name: [^\\n]*\\n`, 'gm')
+    const matches = [...text.matchAll(pattern)]
+    if (matches.length === 0) {
+      throw new Error(`orchestration row \`${id}\` not found at indent 14 in its id/name form`)
+    }
+    if (matches.length !== 1) {
+      throw new Error(`orchestration row \`${id}\` appears ${matches.length} times; expected one`)
+    }
+    const [match] = matches
+    const at = match.index + match[0].length
+    if (text.startsWith(`${' '.repeat(16)}disabled:`, at)) {
+      throw new Error(`orchestration row \`${id}\` already carries a gate; set it there instead`)
+    }
+    inserts.push({ at, gate: `${' '.repeat(16)}disabled: true\n` })
+  }
+  // Descending order, so each insertion leaves the earlier offsets valid. Offsets are
+  // recorded against the ORIGINAL text, because the gate text is identical for every row
+  // and a `replace`-based fold-back would consume the first occurrence twice.
+  let patched = text
+  for (const { at, gate } of [...inserts].sort((a, b) => b.at - a.at)) {
+    patched = patched.slice(0, at) + gate + patched.slice(at)
+  }
+  let folded = patched
+  for (const { at, gate } of [...inserts].sort((a, b) => a.at - b.at)) {
+    if (folded.slice(at, at + gate.length) !== gate) {
+      throw new Error('orchestration gate did not land at its recorded offset')
+    }
+    folded = folded.slice(0, at) + folded.slice(at + gate.length)
+  }
+  if (folded !== text) throw new Error('orchestration gates touched bytes outside the gated rows')
   return patched
 }
 
@@ -269,6 +336,12 @@ export function annotateHeader(text) {
     '# provides; `tool-subagent-fork` must stay off because its provider declares',
     '# `agentPreset: false` and inherits parent context.',
     '#',
+    '# The two orchestration rows are gated too (see GATED_ORCHESTRATION_ROWS):',
+    '# `workflow-ptc` starts its workers without an `agentPreset`, so each one joins this',
+    '# preset and reads the Lead discipline, while `delivery: caller` keeps them out of the',
+    '# roster and away from the return channel. A second delegation channel under a second',
+    '# discipline is worse than one channel, because nothing in the result says which one ran.',
+    '#',
     '# `qiushi-team-role` gives a spawn_teammate teammate the MEMBER discipline: the roster',
     '# forwards no preset, so a teammate inherits this one, and the row shadows the',
     "# `qiushi:team-role` section in the teammate's own scope. Its section name is shared",
@@ -289,7 +362,9 @@ export function annotateHeader(text) {
  * @returns the complete patch file text.
  */
 export function render(args) {
-  return annotateHeader(appendOwnRows(dropSubagentRows(renamePreset(renderTeam(args)))))
+  return annotateHeader(
+    appendOwnRows(gateOrchestrationRows(dropSubagentRows(renamePreset(renderTeam(args))))),
+  )
 }
 
 const isMain = process.argv[1] !== undefined && resolve(process.argv[1]) === resolve(import.meta.filename)

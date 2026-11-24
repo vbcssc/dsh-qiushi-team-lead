@@ -31,6 +31,12 @@
 # provides; `tool-subagent-fork` must stay off because its provider declares
 # `agentPreset: false` and inherits parent context.
 #
+# The two orchestration rows are gated too (see GATED_ORCHESTRATION_ROWS):
+# `workflow-ptc` starts its workers without an `agentPreset`, so each one joins this
+# preset and reads the Lead discipline, while `delivery: caller` keeps them out of the
+# roster and away from the return channel. A second delegation channel under a second
+# discipline is worse than one channel, because nothing in the result says which one ran.
+#
 # `qiushi-team-role` gives a spawn_teammate teammate the MEMBER discipline: the roster
 # forwards no preset, so a teammate inherits this one, and the row shadows the
 # `qiushi:team-role` section in the teammate's own scope. Its section name is shared
@@ -289,10 +295,12 @@
                   toolName: subagent_fork
               - id: workflow-ptc
                 name: '@deepseek-ai/dsh-workflow-ptc'
+                disabled: true
                 config:
                   provider: spawn
               - id: tool-workflow
                 name: '@deepseek-ai/dsh-tool-workflow'
+                disabled: true
           - id: tool-ask-user
             name: '@deepseek-ai/dsh-tool-ask-user'
           - id: tool-todo
