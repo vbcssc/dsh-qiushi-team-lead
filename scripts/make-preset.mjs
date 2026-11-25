@@ -49,8 +49,14 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 export const PRESET_PATH = join(ROOT, 'cordis.patch.yml')
 /** The methodology prose this bundle ships; a copy of the authored file below. */
 export const METHODOLOGY_FILE = join(ROOT, 'text', 'methodology.md')
-/** The one authored copy, shared by every qiushi bundle. */
-export const METHODOLOGY_SOURCE = resolve(ROOT, '..', 'dsh-qiushi-ptc-team', 'text', 'methodology.md')
+/**
+ * The one authored copy, shared by every qiushi bundle.
+ *
+ * It lives in `dsh-qiushi` because that bundle authors the Chinese text; before the
+ * translation the authority was `dsh-qiushi-ptc-team`, whose copy is now a stale English
+ * generation that nothing rewrites.
+ */
+export const METHODOLOGY_SOURCE = resolve(ROOT, '..', 'dsh-qiushi', 'text', 'methodology.md')
 /** The Lead discipline prose this bundle ships. */
 export const DISCIPLINE_FILE = join(ROOT, 'text', 'lead-discipline.md')
 
