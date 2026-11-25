@@ -371,9 +371,46 @@ export function annotateHeader(text) {
  * @param args - the derived child list, persona, source text, and its location.
  * @returns the complete patch file text.
  */
+/**
+ * Add the python tool row right after `tool-bash`.
+ *
+ * `python_run` reads its program from stdin, so a model that needs Python does not have to
+ * thread a heredoc through a shell quoting layer — the failure mode that makes
+ * `bash -c "python -c \"...\""` go wrong in ways the exit code does not show. Placing it
+ * beside `tool-bash` keeps the two execution tools together in the list.
+ *
+ * The row mounts `dsh-tool-python` from the profile, not this bundle: the package ships its
+ * own `dist/` and is linked into the profile, exactly like the shipped tool rows.
+ * @param text - the rendered patch.
+ * @returns the patch with the python row added.
+ * @throws when the `tool-bash` row is missing, appears twice, or the fold-back differs.
+ */
+export function appendPythonRow(text) {
+  const at = text.indexOf(BASH_ROW_ANCHOR)
+  if (at === -1) throw new Error('tool-bash row anchor not found in the inherited render')
+  if (text.indexOf(BASH_ROW_ANCHOR, at + 1) !== -1) throw new Error('tool-bash row anchor appears more than once')
+  const appended = [
+    '          - id: tool-python',
+    "            name: 'dsh-tool-python'",
+  ].join('\n')
+  const cut = at + BASH_ROW_ANCHOR.length
+  const patched = text.slice(0, cut) + '\n' + appended + text.slice(cut)
+  // Fold back: removing exactly the insertion must recover the input byte for byte.
+  if (patched.replace('\n' + appended, '') !== text) {
+    throw new Error('python row addition touched bytes outside the appended row')
+  }
+  return patched
+}
+
+/** The `tool-bash` row the python row is inserted after. */
+const BASH_ROW_ANCHOR = [
+  '          - id: tool-bash',
+  "            name: '@deepseek-ai/dsh-tool-bash'",
+].join('\n')
+
 export function render(args) {
   return annotateHeader(
-    appendOwnRows(gateOrchestrationRows(dropSubagentRows(renamePreset(renderTeam(args))))),
+    appendOwnRows(gateOrchestrationRows(dropSubagentRows(renamePreset(appendPythonRow(renderTeam(args)))))),
   )
 }
 
