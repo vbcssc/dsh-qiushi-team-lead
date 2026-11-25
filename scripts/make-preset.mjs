@@ -39,9 +39,11 @@ import { fileURLToPath } from 'node:url'
 
 import {
   PRESET as TEAM_PRESET,
-  composePersona as composeTeamPersona,
   render as renderTeam,
 } from '../../dsh-zcode-team/scripts/make-preset.mjs'
+// The persona base and the delegation-body splicer come from dsh-qiushi: it authors the
+// Chinese text, and its anchors are the ones that text actually contains.
+import { PERSONA_FILE, composePersona } from '../../dsh-qiushi/scripts/make-preset.mjs'
 import { standardPlugins, standardSource } from '../../dsh-zcode/scripts/make-preset.mjs'
 import { delegationRows as layerDelegationRows, topRows as layerTopRows } from '../../dsh-zcode/scripts/layers.mjs'
 
@@ -57,6 +59,8 @@ export const METHODOLOGY_FILE = join(ROOT, 'text', 'methodology.md')
  * generation that nothing rewrites.
  */
 export const METHODOLOGY_SOURCE = resolve(ROOT, '..', 'dsh-qiushi', 'text', 'methodology.md')
+/** The Team delegation prose, authored in dsh-qiushi next to the persona it replaces a section of. */
+export const TEAM_DELEGATION_FILE = resolve(ROOT, '..', 'dsh-qiushi', 'text', 'persona-delegation-team.md')
 /** The Lead discipline prose this bundle ships. */
 export const DISCIPLINE_FILE = join(ROOT, 'text', 'lead-discipline.md')
 
@@ -380,7 +384,7 @@ if (isMain) {
   const sourceText = readFileSync(file, 'utf8')
   const args = {
     plugins: standardPlugins(sourceText),
-    persona: composeTeamPersona(),
+    persona: composePersona(readFileSync(PERSONA_FILE, 'utf8'), readFileSync(TEAM_DELEGATION_FILE, 'utf8')),
     delegationRows: layerDelegationRows(),
     topRows: layerTopRows(),
     sourceText,
