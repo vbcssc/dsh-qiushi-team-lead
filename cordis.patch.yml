@@ -340,6 +340,4 @@
             name: 'dsh-qiushi-team-lead/role'
           - id: zcode-reproduce-guard
             name: 'dsh-zcode-mode/reproduce-guard'
-          - id: zcode-bash-description
-            name: 'dsh-zcode-mode/bash-description'
 
