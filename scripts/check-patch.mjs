@@ -214,7 +214,9 @@ check('the Team tool row is still mounted',
 check('the persona still carries the Team delegation body', composedPersona().includes('Agent Team'))
 
 
-// The inherited `dsh-zcode-mode` rows are all gated in this family as of 2026-11-27.
+// The inherited `dsh-zcode-mode` rows are gated in this family as of 2026-11-27, except
+// `zcode-verification-guard`, which stays on: it never misfired and is the only
+// harness-level check against claiming completion unverified.
 // This bundle renders from dsh-zcode-team rather than dsh-qiushi, so it never passes
 // through that bundle's DISABLE_ZCODE_* switches and needs its own gate plus its own
 // assertion. Pinned here so a future edit that re-enables one has to change this line.
@@ -225,7 +227,6 @@ const ZCODE_ROWS_TO_GATE = [
   'zcode-observed-write-hint',
   'zcode-edit-notfound-hint',
   'zcode-shell-hint',
-  'zcode-verification-guard',
   'zcode-record-nudge',
   'zcode-reproduce-guard',
 ]
@@ -235,7 +236,7 @@ const rowBlockOfZcode = (id) => {
   const next = patch.indexOf('\n          - id: ', at + 1)
   return patch.slice(at, next === -1 ? patch.length : next)
 }
-check('every inherited dsh-zcode-mode row present in this patch is gated',
+check('every inherited dsh-zcode-mode row except the verification guard is gated',
   ZCODE_ROWS_TO_GATE.every(id => {
     const block = rowBlockOfZcode(id)
     return block === null || /^ +disabled: true$/m.test(block)
@@ -244,6 +245,12 @@ check('every inherited dsh-zcode-mode row present in this patch is gated',
     const block = rowBlockOfZcode(id)
     return block !== null && !/^ +disabled: true$/m.test(block)
   }).join(', ') || 'all present rows gated')
+// The other half of the split: the verification guard must be PRESENT and UNGATED.
+// Checking only the gated list would pass with the guard off, which is the state the
+// split was made to avoid.
+check('the verification guard is mounted and ungated',
+  rowBlockOfZcode('zcode-verification-guard') !== null
+    && !/^ +disabled: true$/m.test(rowBlockOfZcode('zcode-verification-guard')))
 // 8. Idempotence.
 const { repo, file } = standardSource()
 const sourceText = readFileSync(file, 'utf8')
