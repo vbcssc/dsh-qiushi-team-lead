@@ -211,24 +211,19 @@ export function dropSubagentRows(text) {
  * `dsh-qiushi`, so they never pass through that bundle’s `gateOrchestrationRows`
  * and its `DISABLE_ZCODE_*` switches. The decision those switches carry applies here
  * all the same, so the same list is restated rather than silently skipped:
- * All nine are off as of 2026-11-27. `zcode-reproduce-guard` misfires on `.c`/`.h` probe
- * work; the rest, including `zcode-verification-guard`, were turned off by the same
- * decision after being evaluated separately. The guard switches stay independent in
- * `dsh-qiushi` so either one can be restored alone.
+ * The two turn-boundary guards are off as of 2026-11-27. `zcode-reproduce-guard` misfires
+ * on `.c`/`.h` probe work; `zcode-verification-guard` was turned off by the same request.
+ * The seven prompt-hint rows stay MOUNTED: a guard can refuse to end a turn, so turning one
+ * off removes an obstacle, while a hint only adds text, so turning one off removes a
+ * correction — `shell-hint`, `observed-write-hint`, `edit-notfound-hint` and `situation`
+ * are corrections of measured defects.
  *
  * `zcode-subagent-return-guidance` is absent from `dsh-qiushi-team` and
  * `dsh-qiushi-team-member` — those replace the whole delegation section, and
  * `dropSubagentRows` removes the row. `gateZcodeRows` tolerates an absent row.
  */
 export const GATED_ZCODE_ROWS = [
-  'zcode-situation',
-  'zcode-subagent-return-guidance',
-  'zcode-read-dedup',
-  'zcode-observed-write-hint',
-  'zcode-edit-notfound-hint',
-  'zcode-shell-hint',
   'zcode-verification-guard',
-  'zcode-record-nudge',
   'zcode-reproduce-guard',
 ]
 

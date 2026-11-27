@@ -355,25 +355,19 @@
             disabled: true
           - id: zcode-situation
             name: 'dsh-zcode-mode/situation'
-            disabled: true
           - id: zcode-read-dedup
             name: 'dsh-zcode-mode/read-dedup'
-            disabled: true
           - id: zcode-observed-write-hint
             name: 'dsh-zcode-mode/observed-write-hint'
-            disabled: true
           - id: zcode-edit-notfound-hint
             name: 'dsh-zcode-mode/edit-notfound-hint'
-            disabled: true
           - id: zcode-shell-hint
             name: 'dsh-zcode-mode/shell-hint'
-            disabled: true
           - id: zcode-verification-guard
             name: 'dsh-zcode-mode/verification-guard'
             disabled: true
           - id: zcode-record-nudge
             name: 'dsh-zcode-mode/record-nudge'
-            disabled: true
           - id: agent-team-tools
             name: 'dsh-agent-team-tools'
           - id: qiushi-methodology
