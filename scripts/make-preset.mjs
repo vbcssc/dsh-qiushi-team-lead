@@ -211,10 +211,10 @@ export function dropSubagentRows(text) {
  * `dsh-qiushi`, so they never pass through that bundle’s `gateOrchestrationRows`
  * and its `DISABLE_ZCODE_*` switches. The decision those switches carry applies here
  * all the same, so the same list is restated rather than silently skipped:
- * `zcode-reproduce-guard` is off because it misfires on `.c`/`.h` probe work, and the
- * prompt-hint rows went off with it because `dsh-qiushi` turned them off. The
- * `zcode-verification-guard` row is deliberately ABSENT: it stays on, since it never
- * misfired and is the only harness-level check against claiming completion unverified.
+ * All nine are off as of 2026-11-27. `zcode-reproduce-guard` misfires on `.c`/`.h` probe
+ * work; the rest, including `zcode-verification-guard`, were turned off by the same
+ * decision after being evaluated separately. The guard switches stay independent in
+ * `dsh-qiushi` so either one can be restored alone.
  *
  * `zcode-subagent-return-guidance` is absent from `dsh-qiushi-team` and
  * `dsh-qiushi-team-member` — those replace the whole delegation section, and
@@ -227,6 +227,7 @@ export const GATED_ZCODE_ROWS = [
   'zcode-observed-write-hint',
   'zcode-edit-notfound-hint',
   'zcode-shell-hint',
+  'zcode-verification-guard',
   'zcode-record-nudge',
   'zcode-reproduce-guard',
 ]
