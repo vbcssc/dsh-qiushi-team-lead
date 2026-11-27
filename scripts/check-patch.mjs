@@ -213,6 +213,37 @@ check('the Team tool row is still mounted',
   patch.split('\n').filter(line => line === '          - id: agent-team-tools').length === 1)
 check('the persona still carries the Team delegation body', composedPersona().includes('Agent Team'))
 
+
+// The inherited `dsh-zcode-mode` rows are all gated in this family as of 2026-11-27.
+// This bundle renders from dsh-zcode-team rather than dsh-qiushi, so it never passes
+// through that bundle's DISABLE_ZCODE_* switches and needs its own gate plus its own
+// assertion. Pinned here so a future edit that re-enables one has to change this line.
+const ZCODE_ROWS_TO_GATE = [
+  'zcode-situation',
+  'zcode-subagent-return-guidance',
+  'zcode-read-dedup',
+  'zcode-observed-write-hint',
+  'zcode-edit-notfound-hint',
+  'zcode-shell-hint',
+  'zcode-verification-guard',
+  'zcode-record-nudge',
+  'zcode-reproduce-guard',
+]
+const rowBlockOfZcode = (id) => {
+  const at = patch.indexOf('          - id: ' + id + '\n')
+  if (at === -1) return null
+  const next = patch.indexOf('\n          - id: ', at + 1)
+  return patch.slice(at, next === -1 ? patch.length : next)
+}
+check('every inherited dsh-zcode-mode row present in this patch is gated',
+  ZCODE_ROWS_TO_GATE.every(id => {
+    const block = rowBlockOfZcode(id)
+    return block === null || /^ +disabled: true$/m.test(block)
+  }),
+  ZCODE_ROWS_TO_GATE.filter(id => {
+    const block = rowBlockOfZcode(id)
+    return block !== null && !/^ +disabled: true$/m.test(block)
+  }).join(', ') || 'all present rows gated')
 // 8. Idempotence.
 const { repo, file } = standardSource()
 const sourceText = readFileSync(file, 'utf8')

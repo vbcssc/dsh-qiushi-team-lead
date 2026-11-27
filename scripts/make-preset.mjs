@@ -202,6 +202,63 @@ export function dropSubagentRows(text) {
  * @returns the patch with the orchestration rows gated.
  * @throws when a row is missing, appears twice, or already carries a gate.
  */
+
+/**
+ * The inherited `dsh-zcode-mode` rows this bundle gates, mirroring
+ * `dsh-qiushi`’s two switches.
+ *
+ * These four bundles render from `dsh-zcode-team` / `dsh-zcode-ptc-team`, not from
+ * `dsh-qiushi`, so they never pass through that bundle’s `gateOrchestrationRows`
+ * and its `DISABLE_ZCODE_*` switches. The decision those switches carry applies here
+ * all the same, so the same list is restated rather than silently skipped: the two
+ * turn-boundary guards are off (they misfire on `.c`/`.h` probe work), and the rest
+ * went off with them because `dsh-qiushi` turned off all nine.
+ *
+ * `zcode-subagent-return-guidance` is absent from `dsh-qiushi-team` and
+ * `dsh-qiushi-team-member` — those replace the whole delegation section, and
+ * `dropSubagentRows` removes the row. `gateZcodeRows` tolerates an absent row.
+ */
+export const GATED_ZCODE_ROWS = [
+  'zcode-situation',
+  'zcode-subagent-return-guidance',
+  'zcode-read-dedup',
+  'zcode-observed-write-hint',
+  'zcode-edit-notfound-hint',
+  'zcode-shell-hint',
+  'zcode-verification-guard',
+  'zcode-record-nudge',
+  'zcode-reproduce-guard',
+]
+
+/**
+ * Gate the inherited `dsh-zcode-mode` rows listed in {@link GATED_ZCODE_ROWS}.
+ *
+ * A row that is not present is skipped rather than throwing: the delegation-replacing
+ * bundles legitimately drop one of them, and a gate list shared across four bundles
+ * cannot assume every row survives every render.
+ * @param text - the rendered patch.
+ * @returns the patch with each present row carrying `disabled: true`.
+ */
+export function gateZcodeRows(text) {
+  const gate = ' '.repeat(12) + 'disabled: true\n'
+  let patched = text
+  for (const id of GATED_ZCODE_ROWS) {
+    // Indent 10: the inherited `dsh-zcode-mode` rows sit at the top level of the plugin
+    // list. The workflow rows gated above sit at 14 because they are nested one level
+    // deeper, which is why this cannot reuse that function's offsets.
+    const pattern = new RegExp(`^ {10}- id: ${id}\\n {12}name: [^\\n]*\\n`, 'gm')
+    const matches = [...patched.matchAll(pattern)]
+    if (matches.length === 0) continue
+    if (matches.length !== 1) {
+      throw new Error(`zcode row \`${id}\` appears ${matches.length} times; expected one`)
+    }
+    const [match] = matches
+    const at = match.index + match[0].length
+    if (patched.startsWith(' '.repeat(12) + 'disabled:', at)) continue
+    patched = patched.slice(0, at) + gate + patched.slice(at)
+  }
+  return patched
+}
 export function gateOrchestrationRows(text) {
   const inserts = []
   for (const id of GATED_ORCHESTRATION_ROWS) {
@@ -416,7 +473,7 @@ const BASH_ROW_ANCHOR = [
 
 export function render(args) {
   return annotateHeader(
-    appendOwnRows(gateOrchestrationRows(dropSubagentRows(renamePreset(appendPythonRow(renderTeam(args)))))),
+    appendOwnRows(gateZcodeRows(gateOrchestrationRows(dropSubagentRows(renamePreset(appendPythonRow(renderTeam(args))))))),
   )
 }
 
