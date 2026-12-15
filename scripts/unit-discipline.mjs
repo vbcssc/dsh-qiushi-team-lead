@@ -23,7 +23,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
 import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 import * as Discipline from '../src/discipline.js'
 import * as Role from '../src/role.js'
@@ -49,7 +49,7 @@ async function test(label, body) {
 
 /** A persona section at the slot the shipped persona occupies, so ordering is observable. */
 function persona(ctx) {
-  return ctx.systemPrompt.section({
+  return ctx.get('systemPrompt').section({
     name: 'test:persona',
     order: 0,
     interpolate: false,
@@ -64,7 +64,7 @@ function persona(ctx) {
  */
 async function harness({ mounted = true } = {}) {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, {})
+  await mountAgentLoopTestDependencies(ctx)
   // The persona lives in the OUTER scope, like the harness's own persona row: the sections
   // under test must order against a section they do not own.
   persona(ctx)
@@ -85,14 +85,14 @@ const METHODOLOGY_TEXT = readFileSync(new URL('../../dsh-qiushi-team/text/method
 
 await test('each section renders exactly once', async () => {
   const { ctx, key } = await harness()
-  const sections = (await ctx.systemPrompt.assemble({ scope: key })).sections
+  const sections = (await ctx.get('systemPrompt').assemble({ scope: key })).sections
   assert.equal(sections.filter(section => section.name === Discipline.SECTION_NAME).length, 1)
   assert.equal(sections.filter(section => section.name === Methodology.SECTION_NAME).length, 1)
 })
 
 await test('the discipline orders after the methodology frame and before the persona', async () => {
   const { ctx, key } = await harness()
-  const order = (await ctx.systemPrompt.assemble({ scope: key })).sections.map(section => section.name)
+  const order = (await ctx.get('systemPrompt').assemble({ scope: key })).sections.map(section => section.name)
   const at = order.indexOf(Discipline.SECTION_NAME)
   assert.ok(at !== -1, 'section missing: ' + order.join(','))
   assert.ok(at > order.indexOf(Methodology.SECTION_NAME), 'renders before the methodology: ' + order.join(','))
@@ -101,20 +101,20 @@ await test('the discipline orders after the methodology frame and before the per
 
 await test('the rendered bodies are the files on disk', async () => {
   const { ctx, key } = await harness()
-  const sections = (await ctx.systemPrompt.assemble({ scope: key })).sections
+  const sections = (await ctx.get('systemPrompt').assemble({ scope: key })).sections
   assert.equal(sections.find(section => section.name === Discipline.SECTION_NAME).text, DISCIPLINE_TEXT)
   assert.equal(sections.find(section => section.name === Methodology.SECTION_NAME).text, METHODOLOGY_TEXT)
 })
 
 await test('the role row adds no section in the preset scope', async () => {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, {})
+  await mountAgentLoopTestDependencies(ctx)
   let preset
   await ctx.plugin((inner) => { preset = createScope(inner, { name: 'lead-preset' }) })
   await preset.ctx.plugin(Discipline)
-  const before = (await ctx.systemPrompt.assemble({ scope: scopeOf(preset.ctx) })).sections
+  const before = (await ctx.get('systemPrompt').assemble({ scope: scopeOf(preset.ctx) })).sections
   await preset.ctx.plugin(Role)
-  const after = (await ctx.systemPrompt.assemble({ scope: scopeOf(preset.ctx) })).sections
+  const after = (await ctx.get('systemPrompt').assemble({ scope: scopeOf(preset.ctx) })).sections
   // It registers a section per TEAMMATE; a Lead that gained one would be reading the
   // member discipline.
   assert.equal(after.length, before.length, 'the role row changed the Lead prompt')
@@ -122,7 +122,7 @@ await test('the role row adds no section in the preset scope', async () => {
 
 await test('a scope that mounts neither row gets neither section', async () => {
   const { ctx, key } = await harness({ mounted: false })
-  const names = (await ctx.systemPrompt.assemble({ scope: key })).sections.map(section => section.name)
+  const names = (await ctx.get('systemPrompt').assemble({ scope: key })).sections.map(section => section.name)
   assert.ok(!names.includes(Discipline.SECTION_NAME), 'leaked into: ' + names.join(','))
   assert.ok(!names.includes(Methodology.SECTION_NAME), 'leaked into: ' + names.join(','))
 })

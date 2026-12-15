@@ -37,7 +37,7 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 
 import { Context } from '@deepseek-ai/cordis'
-import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 import * as Role from '../src/role.js'
 import * as LeadDiscipline from '../src/discipline.js'
@@ -72,7 +72,7 @@ async function test(label, body) {
  */
 async function harness({ leadPreset = Role.LEAD_PRESET_ID } = {}) {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, {})
+  await mountAgentLoopTestDependencies(ctx)
 
   // The Lead preset scope, carrying the Lead discipline exactly as the patch mounts it.
   let preset
@@ -127,7 +127,7 @@ async function harness({ leadPreset = Role.LEAD_PRESET_ID } = {}) {
 
 /** Read the sections carrying the shared role name, for one scope. */
 async function roleSections(ctx, key) {
-  return (await ctx.systemPrompt.assemble({ scope: key })).sections
+  return (await ctx.get('systemPrompt').assemble({ scope: key })).sections
     .filter(section => section.name === Role.SECTION_NAME)
 }
 
@@ -208,7 +208,7 @@ await test('a second announcement does not duplicate or throw', async () => {
 
 await test('a missing Team service is a no-op, not a crash', async () => {
   const ctx = new Context()
-  await ctx.plugin(SystemPrompt, {})
+  await mountAgentLoopTestDependencies(ctx)
   let scope
   await ctx.plugin((inner) => { scope = createScope(inner, { name: 'orphan' }) })
   const agent = { id: 'orphan', ctx: scope.ctx, session: { header: {} } }
